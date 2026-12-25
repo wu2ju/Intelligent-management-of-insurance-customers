@@ -1,0 +1,50 @@
+name: 一键云端打包苹果IPA
+
+on:
+  workflow_dispatch:   # 允许在 GitHub 网页 Actions 页面手动点按钮触发
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 安装 XcodeGen 工程生成器
+        run: brew install xcodegen
+
+      - name: 生成 Xcode 工程
+        run: |
+          cd ios-src
+          xcodegen generate
+          ls -la InsuranceCRM.xcodeproj
+
+      - name: 用 Xcode 编译未签名 Release 应用
+        run: |
+          cd ios-src
+          xcodebuild -project InsuranceCRM.xcodeproj \
+            -scheme InsuranceCRM \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+          ls -la build/Build/Products/Release-iphoneos/
+
+      - name: 封装为 IPA 安装包
+        run: |
+          rm -rf Payload
+          mkdir -p Payload
+          cp -R ios-src/build/Build/Products/Release-iphoneos/InsuranceCRM.app Payload/
+          zip -qr InsuranceCRM-unsigned.ipa Payload
+          ls -lh InsuranceCRM-unsigned.ipa
+
+      - name: 上传 IPA 供下载（保留 90 天）
+        uses: actions/upload-artifact@v4
+        with:
+          name: InsuranceCRM-iOS-IPA
+          path: InsuranceCRM-unsigned.ipa
+          retention-days: 90
